@@ -690,18 +690,25 @@ export default function ChatPage() {
               <div className="flex flex-col gap-2 max-h-80 overflow-y-auto">
                 {voceSabiaItems.map((item) => {
                   const u = item.url.toLowerCase();
-                  const icon = u.includes("youtube.com") || u.includes("youtu.be") ? "🎬"
+                  const isLocalImage = item.url.startsWith("/voce-sabia/images/");
+                  const icon = isLocalImage ? "🖼️"
+                    : u.includes("youtube.com") || u.includes("youtu.be") ? "🎬"
                     : u.endsWith(".pdf") ? "📄"
                     : u.endsWith(".pptx") || u.endsWith(".ppt") ? "📊"
                     : u.endsWith(".xlsx") || u.endsWith(".xls") ? "📊"
                     : u.endsWith(".docx") || u.endsWith(".doc") ? "📝"
                     : "🔗";
+                  const href = isLocalImage ? `${API}${item.url}` : item.url;
                   return (
-                    <a key={item.id} href={item.url} target="_blank" rel="noopener noreferrer"
+                    <a key={item.id} href={href} target="_blank" rel="noopener noreferrer"
                       className="flex items-center gap-3 px-4 py-3 rounded-xl border transition-colors active:scale-95"
                       style={{ borderColor: "#EAE6DC", background: "#F5F2EC", textDecoration: "none" }}
                       onClick={() => setShowVoceSabia(false)}>
-                      <span className="text-2xl flex-shrink-0">{icon}</span>
+                      {isLocalImage ? (
+                        <img src={`${API}${item.url}`} alt={item.name} className="w-10 h-10 rounded-lg object-cover flex-shrink-0" style={{ border: "1px solid #EAE6DC" }} />
+                      ) : (
+                        <span className="text-2xl flex-shrink-0">{icon}</span>
+                      )}
                       <span className="text-sm font-medium" style={{ color: "#00213A" }}>{item.name}</span>
                     </a>
                   );

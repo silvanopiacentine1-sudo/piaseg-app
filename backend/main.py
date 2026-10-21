@@ -56,6 +56,7 @@ app = FastAPI(title="Piaseg Seguros API")
 ASSISTANCE_JSON_PATH = DATA_DIR / "assistance_contacts.json"
 QUIVER_JSON_PATH = DATA_DIR / "quiver_links.json"
 VOCE_SABIA_JSON_PATH = DATA_DIR / "voce_sabia.json"
+VOCE_SABIA_IMAGES_FOLDER = DATA_DIR / "voce_sabia_images"
 PRODUCTS_JSON_PATH = DATA_DIR / "products.json"
 SERVICES_JSON_PATH = DATA_DIR / "services.json"
 FAQ_CATEGORIES_JSON_PATH = DATA_DIR / "faq_categories.json"
@@ -211,6 +212,10 @@ def _generate_backup_zip() -> tuple:
                 for pdf in sorted(folder.glob("*.pdf")):
                     zf.write(pdf, f"{prefix}/{pdf.name}")
                     stats["pdfs"].append(pdf.name)
+        if VOCE_SABIA_IMAGES_FOLDER.exists():
+            for img in sorted(VOCE_SABIA_IMAGES_FOLDER.iterdir()):
+                if img.suffix.lower() in (".jpg", ".jpeg", ".png"):
+                    zf.write(img, f"voce_sabia_images/{img.name}")
     data = buf.getvalue()
     stats["total_mb"] = round(len(data) / 1024 / 1024, 2)
     return data, stats
@@ -1072,11 +1077,45 @@ def update_voce_sabia(item_id: str, body: VoceSabiaItem, user: dict = Depends(re
 @app.delete("/admin/voce-sabia/{item_id}")
 def delete_voce_sabia(item_id: str, user: dict = Depends(require_admin)):
     data = _load_voce_sabia()
+    deleted = next((it for it in data if it["id"] == item_id), None)
     new_data = [it for it in data if it["id"] != item_id]
     if len(new_data) == len(data):
         raise HTTPException(status_code=404, detail="Item não encontrado")
+    if deleted:
+        img_url = deleted.get("url", "")
+        if img_url.startswith("/voce-sabia/images/"):
+            img_file = VOCE_SABIA_IMAGES_FOLDER / img_url.split("/")[-1]
+            if img_file.exists():
+                img_file.unlink()
     _save_voce_sabia(new_data)
     return {"ok": True}
+
+
+@app.post("/admin/voce-sabia/upload-image", status_code=201)
+async def upload_voce_sabia_image(
+    file: UploadFile = File(...),
+    user: dict = Depends(require_admin),
+):
+    ext = os.path.splitext(file.filename or "")[1].lower()
+    if ext not in (".jpg", ".jpeg", ".png"):
+        raise HTTPException(status_code=400, detail="Apenas arquivos .jpg, .jpeg ou .png são permitidos")
+    VOCE_SABIA_IMAGES_FOLDER.mkdir(parents=True, exist_ok=True)
+    unique_name = f"{uuid.uuid4().hex[:12]}{ext}"
+    dest = VOCE_SABIA_IMAGES_FOLDER / unique_name
+    content = await file.read()
+    dest.write_bytes(content)
+    return {"url": f"/voce-sabia/images/{unique_name}"}
+
+
+@app.get("/voce-sabia/images/{filename}")
+def serve_voce_sabia_image(filename: str, user: dict = Depends(get_current_user)):
+    img_path = VOCE_SABIA_IMAGES_FOLDER / filename
+    if not img_path.exists():
+        raise HTTPException(status_code=404, detail="Imagem não encontrada")
+    ext = img_path.suffix.lower()
+    media_type = "image/jpeg" if ext in (".jpg", ".jpeg") else "image/png"
+    from fastapi.responses import FileResponse
+    return FileResponse(str(img_path), media_type=media_type)
 
 
 @app.post("/chat/send-email")

@@ -228,11 +228,15 @@ export default function AdminPage() {
   const [voceSabiaItems, setVoceSabiaItems] = useState<VoceSabiaItem[]>([]);
   const [newVoceSabiaName, setNewVoceSabiaName] = useState("");
   const [newVoceSabiaUrl, setNewVoceSabiaUrl] = useState("");
+  const [newVoceSabiaInputMode, setNewVoceSabiaInputMode] = useState<"url" | "image">("url");
+  const [newVoceSabiaImageFile, setNewVoceSabiaImageFile] = useState<File | null>(null);
   const [savingVoceSabia, setSavingVoceSabia] = useState(false);
   const [voceSabiaMsg, setVoceSabiaMsg] = useState("");
   const [editingVoceSabiaId, setEditingVoceSabiaId] = useState<string | null>(null);
   const [editVoceSabiaName, setEditVoceSabiaName] = useState("");
   const [editVoceSabiaUrl, setEditVoceSabiaUrl] = useState("");
+  const [editVoceSabiaInputMode, setEditVoceSabiaInputMode] = useState<"url" | "image">("url");
+  const [editVoceSabiaImageFile, setEditVoceSabiaImageFile] = useState<File | null>(null);
 
   // Backup tab state
   const [downloadingBackup, setDownloadingBackup] = useState(false);
@@ -617,17 +621,30 @@ export default function AdminPage() {
 
   async function handleCreateVoceSabia(e: React.FormEvent) {
     e.preventDefault();
-    if (!newVoceSabiaName.trim() || !newVoceSabiaUrl.trim()) return;
+    if (!newVoceSabiaName.trim()) return;
+    if (newVoceSabiaInputMode === "url" && !newVoceSabiaUrl.trim()) return;
+    if (newVoceSabiaInputMode === "image" && !newVoceSabiaImageFile) return;
     setSavingVoceSabia(true); setVoceSabiaMsg("");
     try {
+      let finalUrl = newVoceSabiaUrl.trim();
+      if (newVoceSabiaInputMode === "image" && newVoceSabiaImageFile) {
+        const fd = new FormData();
+        fd.append("file", newVoceSabiaImageFile);
+        const upRes = await fetch(`${API}/admin/voce-sabia/upload-image`, {
+          method: "POST", headers: { Authorization: `Bearer ${token}` }, body: fd,
+        });
+        const upData = await upRes.json();
+        if (!upRes.ok) { setVoceSabiaMsg(`Erro no upload: ${upData.detail ?? "falhou"}`); return; }
+        finalUrl = upData.url;
+      }
       const res = await fetch(`${API}/admin/voce-sabia`, {
         method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ name: newVoceSabiaName.trim(), url: newVoceSabiaUrl.trim() }),
+        body: JSON.stringify({ name: newVoceSabiaName.trim(), url: finalUrl }),
       });
       const data = await res.json();
       if (!res.ok) { setVoceSabiaMsg(`Erro: ${data.detail ?? "Não foi possível salvar."}`); return; }
       setVoceSabiaMsg(`✓ "${data.name}" adicionado.`);
-      setNewVoceSabiaName(""); setNewVoceSabiaUrl("");
+      setNewVoceSabiaName(""); setNewVoceSabiaUrl(""); setNewVoceSabiaImageFile(null); setNewVoceSabiaInputMode("url");
       await loadVoceSabia(token);
     } catch { setVoceSabiaMsg("Erro ao conectar ao servidor."); }
     finally { setSavingVoceSabia(false); }
@@ -635,11 +652,22 @@ export default function AdminPage() {
 
   async function handleSaveVoceSabia(id: string) {
     try {
+      let finalUrl = editVoceSabiaUrl;
+      if (editVoceSabiaInputMode === "image" && editVoceSabiaImageFile) {
+        const fd = new FormData();
+        fd.append("file", editVoceSabiaImageFile);
+        const upRes = await fetch(`${API}/admin/voce-sabia/upload-image`, {
+          method: "POST", headers: { Authorization: `Bearer ${token}` }, body: fd,
+        });
+        const upData = await upRes.json();
+        if (!upRes.ok) { setVoceSabiaMsg(`Erro no upload: ${upData.detail ?? "falhou"}`); return; }
+        finalUrl = upData.url;
+      }
       const res = await fetch(`${API}/admin/voce-sabia/${id}`, {
         method: "PUT", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ name: editVoceSabiaName, url: editVoceSabiaUrl }),
+        body: JSON.stringify({ name: editVoceSabiaName, url: finalUrl }),
       });
-      if (res.ok) { setEditingVoceSabiaId(null); await loadVoceSabia(token); }
+      if (res.ok) { setEditingVoceSabiaId(null); setEditVoceSabiaImageFile(null); await loadVoceSabia(token); }
     } catch { /* silencioso */ }
   }
 
@@ -1552,17 +1580,43 @@ export default function AdminPage() {
                     className="w-full px-3 py-2 rounded-lg border text-sm outline-none" style={{ borderColor: "#EAE6DC", background: "#F5F2EC", color: "#111" }} />
                 </div>
                 <div>
-                  <label className="text-xs font-medium mb-1 block" style={{ color: "#00213A" }}>Link (URL)</label>
-                  <input value={newVoceSabiaUrl} onChange={(e) => setNewVoceSabiaUrl(e.target.value)} placeholder="https://... (vídeo, PDF, PPT, Excel, etc.)"
-                    className="w-full px-3 py-2 rounded-lg border text-sm outline-none" style={{ borderColor: "#EAE6DC", background: "#F5F2EC", color: "#111" }} />
+                  <label className="text-xs font-medium mb-1 block" style={{ color: "#00213A" }}>Tipo de conteúdo</label>
+                  <div className="flex gap-2">
+                    <button type="button" onClick={() => { setNewVoceSabiaInputMode("url"); setNewVoceSabiaImageFile(null); }}
+                      className="flex-1 py-1.5 rounded-lg text-xs font-medium border transition-colors"
+                      style={{ background: newVoceSabiaInputMode === "url" ? "#00213A" : "#F5F2EC", color: newVoceSabiaInputMode === "url" ? "white" : "#00213A", borderColor: "#EAE6DC" }}>
+                      🔗 URL / Link
+                    </button>
+                    <button type="button" onClick={() => { setNewVoceSabiaInputMode("image"); setNewVoceSabiaUrl(""); }}
+                      className="flex-1 py-1.5 rounded-lg text-xs font-medium border transition-colors"
+                      style={{ background: newVoceSabiaInputMode === "image" ? "#00213A" : "#F5F2EC", color: newVoceSabiaInputMode === "image" ? "white" : "#00213A", borderColor: "#EAE6DC" }}>
+                      🖼️ Imagem (.jpg/.png)
+                    </button>
+                  </div>
                 </div>
+                {newVoceSabiaInputMode === "url" ? (
+                  <div>
+                    <label className="text-xs font-medium mb-1 block" style={{ color: "#00213A" }}>Link (URL)</label>
+                    <input value={newVoceSabiaUrl} onChange={(e) => setNewVoceSabiaUrl(e.target.value)} placeholder="https://... (vídeo, PDF, PPT, Excel, etc.)"
+                      className="w-full px-3 py-2 rounded-lg border text-sm outline-none" style={{ borderColor: "#EAE6DC", background: "#F5F2EC", color: "#111" }} />
+                  </div>
+                ) : (
+                  <div>
+                    <label className="text-xs font-medium mb-1 block" style={{ color: "#00213A" }}>Arquivo de imagem</label>
+                    <input type="file" accept=".jpg,.jpeg,.png" onChange={(e) => setNewVoceSabiaImageFile(e.target.files?.[0] ?? null)}
+                      className="w-full px-3 py-2 rounded-lg border text-sm outline-none" style={{ borderColor: "#EAE6DC", background: "#F5F2EC", color: "#111" }} />
+                    {newVoceSabiaImageFile && (
+                      <p className="text-xs mt-1" style={{ color: "#9a7d4a" }}>Selecionado: {newVoceSabiaImageFile.name}</p>
+                    )}
+                  </div>
+                )}
                 {voceSabiaMsg && (
                   <p className="text-xs px-3 py-2 rounded-lg"
                     style={{ background: voceSabiaMsg.startsWith("✓") ? "#f0fdf4" : "#fef2f2", color: voceSabiaMsg.startsWith("✓") ? "#16a34a" : "#dc2626" }}>
                     {voceSabiaMsg}
                   </p>
                 )}
-                <button type="submit" disabled={savingVoceSabia || !newVoceSabiaName.trim() || !newVoceSabiaUrl.trim()}
+                <button type="submit" disabled={savingVoceSabia || !newVoceSabiaName.trim() || (newVoceSabiaInputMode === "url" ? !newVoceSabiaUrl.trim() : !newVoceSabiaImageFile)}
                   className="py-2 rounded-xl text-sm font-semibold text-white disabled:opacity-40" style={{ background: "#00213A" }}>
                   {savingVoceSabia ? "Salvando..." : "Adicionar"}
                 </button>
@@ -1575,32 +1629,60 @@ export default function AdminPage() {
               <div className="flex flex-col gap-3">
                 {voceSabiaItems.map((item) => {
                   const u = item.url.toLowerCase();
-                  const icon = u.includes("youtube.com") || u.includes("youtu.be") ? "🎬"
+                  const isImage = u.endsWith(".jpg") || u.endsWith(".jpeg") || u.endsWith(".png");
+                  const icon = isImage ? "🖼️"
+                    : u.includes("youtube.com") || u.includes("youtu.be") ? "🎬"
                     : u.endsWith(".pdf") ? "📄"
                     : u.endsWith(".pptx") || u.endsWith(".ppt") ? "📊"
                     : u.endsWith(".xlsx") || u.endsWith(".xls") ? "📊"
                     : u.endsWith(".docx") || u.endsWith(".doc") ? "📝"
                     : "🔗";
+                  const isLocalImage = item.url.startsWith("/voce-sabia/images/");
                   return (
                     <div key={item.id} className="rounded-xl p-4" style={{ background: "white", border: "1px solid #EAE6DC" }}>
                       {editingVoceSabiaId === item.id ? (
                         <div className="flex flex-col gap-2">
                           <input value={editVoceSabiaName} onChange={(e) => setEditVoceSabiaName(e.target.value)} placeholder="Título" className="px-3 py-2 rounded-lg border text-sm outline-none w-full" style={{ borderColor: "#EAE6DC", background: "#F5F2EC", color: "#111" }} />
-                          <input value={editVoceSabiaUrl} onChange={(e) => setEditVoceSabiaUrl(e.target.value)} placeholder="Link" className="px-3 py-2 rounded-lg border text-sm outline-none w-full" style={{ borderColor: "#EAE6DC", background: "#F5F2EC", color: "#111" }} />
+                          <div className="flex gap-2">
+                            <button type="button" onClick={() => { setEditVoceSabiaInputMode("url"); setEditVoceSabiaImageFile(null); }}
+                              className="flex-1 py-1.5 rounded-lg text-xs font-medium border"
+                              style={{ background: editVoceSabiaInputMode === "url" ? "#00213A" : "#F5F2EC", color: editVoceSabiaInputMode === "url" ? "white" : "#00213A", borderColor: "#EAE6DC" }}>
+                              🔗 URL
+                            </button>
+                            <button type="button" onClick={() => { setEditVoceSabiaInputMode("image"); }}
+                              className="flex-1 py-1.5 rounded-lg text-xs font-medium border"
+                              style={{ background: editVoceSabiaInputMode === "image" ? "#00213A" : "#F5F2EC", color: editVoceSabiaInputMode === "image" ? "white" : "#00213A", borderColor: "#EAE6DC" }}>
+                              🖼️ Imagem
+                            </button>
+                          </div>
+                          {editVoceSabiaInputMode === "url" ? (
+                            <input value={editVoceSabiaUrl} onChange={(e) => setEditVoceSabiaUrl(e.target.value)} placeholder="Link" className="px-3 py-2 rounded-lg border text-sm outline-none w-full" style={{ borderColor: "#EAE6DC", background: "#F5F2EC", color: "#111" }} />
+                          ) : (
+                            <div>
+                              <input type="file" accept=".jpg,.jpeg,.png" onChange={(e) => setEditVoceSabiaImageFile(e.target.files?.[0] ?? null)}
+                                className="w-full px-3 py-2 rounded-lg border text-sm outline-none" style={{ borderColor: "#EAE6DC", background: "#F5F2EC", color: "#111" }} />
+                              {editVoceSabiaImageFile && <p className="text-xs mt-1" style={{ color: "#9a7d4a" }}>Selecionado: {editVoceSabiaImageFile.name}</p>}
+                              {!editVoceSabiaImageFile && isLocalImage && <p className="text-xs mt-1" style={{ color: "#9a7d4a" }}>Atual: {item.url.split("/").pop()}</p>}
+                            </div>
+                          )}
                           <div className="flex gap-2 mt-1">
-                            <button onClick={() => setEditingVoceSabiaId(null)} className="text-xs px-3 py-1.5 rounded-lg border text-gray-500">Cancelar</button>
+                            <button onClick={() => { setEditingVoceSabiaId(null); setEditVoceSabiaImageFile(null); }} className="text-xs px-3 py-1.5 rounded-lg border text-gray-500">Cancelar</button>
                             <button onClick={() => handleSaveVoceSabia(item.id)} className="text-xs px-3 py-1.5 rounded-lg text-white" style={{ background: "#B8975C" }}>Salvar</button>
                           </div>
                         </div>
                       ) : (
                         <div className="flex items-center gap-3">
-                          <span className="text-2xl flex-shrink-0">{icon}</span>
+                          {isLocalImage ? (
+                            <img src={`${API}${item.url}`} alt={item.name} className="w-10 h-10 rounded-lg object-cover flex-shrink-0" style={{ border: "1px solid #EAE6DC" }} />
+                          ) : (
+                            <span className="text-2xl flex-shrink-0">{icon}</span>
+                          )}
                           <div className="flex-1 min-w-0">
                             <p className="text-sm font-medium truncate" style={{ color: "#00213A" }}>{item.name}</p>
                             <p className="text-xs truncate" style={{ color: "#9a7d4a" }}>{item.url}</p>
                           </div>
                           <div className="flex gap-2 flex-shrink-0">
-                            <button onClick={() => { setEditingVoceSabiaId(item.id); setEditVoceSabiaName(item.name); setEditVoceSabiaUrl(item.url); }} className="text-xs px-2.5 py-1.5 rounded-lg border" style={{ borderColor: "#B8975C", color: "#B8975C" }}>Editar</button>
+                            <button onClick={() => { setEditingVoceSabiaId(item.id); setEditVoceSabiaName(item.name); setEditVoceSabiaUrl(item.url); setEditVoceSabiaInputMode(isLocalImage ? "image" : "url"); setEditVoceSabiaImageFile(null); }} className="text-xs px-2.5 py-1.5 rounded-lg border" style={{ borderColor: "#B8975C", color: "#B8975C" }}>Editar</button>
                             <button onClick={() => handleDeleteVoceSabia(item.id, item.name)} className="text-xs px-2.5 py-1.5 rounded-lg border border-red-200 text-red-500 hover:bg-red-50">Remover</button>
                           </div>
                         </div>
