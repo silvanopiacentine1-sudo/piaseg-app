@@ -1108,7 +1108,7 @@ async def upload_voce_sabia_image(
 
 
 @app.get("/voce-sabia/images/{filename}")
-def serve_voce_sabia_image(filename: str, user: dict = Depends(get_current_user)):
+def serve_voce_sabia_image(filename: str):
     img_path = VOCE_SABIA_IMAGES_FOLDER / filename
     if not img_path.exists():
         raise HTTPException(status_code=404, detail="Imagem não encontrada")
