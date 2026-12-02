@@ -876,6 +876,29 @@ def _parse_portfolio_label(segment: str) -> str:
     return ' '.join(label_words)
 
 
+def _dedupe_truncated(items: list) -> list:
+    """Remove rótulos cortados na fronteira entre chunks (ex.: 'CAPITALIZAÇ' quando
+    também existe 'CAPITALIZAÇÃO' com o mesmo número) — mantém o rótulo mais longo."""
+    result: list = []
+    for it in items:
+        lab = it['label'].lower()
+        dup = False
+        for j, other in enumerate(result):
+            if other['num'] != it['num']:
+                continue
+            olab = other['label'].lower()
+            if olab.startswith(lab):
+                dup = True
+                break
+            if lab.startswith(olab):
+                result[j] = it
+                dup = True
+                break
+        if not dup:
+            result.append(it)
+    return result
+
+
 def _extract_portfolio_items(full_text: str) -> list:
     """Extrai itens do portifólio, suportando tanto linhas separadas quanto tudo numa linha só."""
     items: list = []
@@ -911,6 +934,7 @@ def _extract_portfolio_items(full_text: str) -> list:
                 items.append({'num': num, 'label': label})
 
     if len(items) >= 5:
+        items = _dedupe_truncated(items)
         items.sort(key=lambda x: x['num'])
         return items
 
@@ -932,6 +956,7 @@ def _extract_portfolio_items(full_text: str) -> list:
             seen.add(key)
             items.append({'num': num, 'label': label})
 
+    items = _dedupe_truncated(items)
     items.sort(key=lambda x: x['num'])
     return items
 
